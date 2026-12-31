@@ -139,3 +139,22 @@ Submit pull-request URL, not repository homepage, branch, commit, or PDF link.
 **Tests say idempotency table is missing:** implement schema TODOs and rerun reset before tests.
 
 **Resetting production data:** never point `DATABASE_URL` at shared or production database. Reset script is destructive.
+
+
+
+## Implementation Design Decisions
+
+### 1. Database uniqueness
+The idempotency key is scoped by authenticated tenant, operation, and client key. A unique database constraint on `(tenant_id, operation, key)` prevents concurrent requests from claiming the same key.
+
+### 2. Canonical request hashing
+Request objects are serialized with sorted property keys and hashed using SHA-256. This makes the hash independent of object property order. The same key with different request contents returns `409 Conflict`.
+
+### 3. Idempotency expiry
+Idempotency records have a 24-hour expiry. Expired records are removed when the same scoped key is requested again.
+
+### 4. Durable paging job
+The incident and paging job are inserted in the same database transaction. Both commit together or both roll back.
+
+### 5. Privacy and response storage
+The original response is stored as JSONB for replay. Stored responses should contain only necessary fields and must not expose secrets or sensitive information.
